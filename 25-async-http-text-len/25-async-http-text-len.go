@@ -72,6 +72,6 @@ func main() {
 			continue
 		}
 
-		fmt.Printf("%s: %d bytes\n", r.url, r.size)
+		fmt.Println(r.size)
 	}
 }
