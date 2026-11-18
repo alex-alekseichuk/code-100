@@ -24,8 +24,8 @@ async def main():
     ]
     async with httpx.AsyncClient(timeout=10.0) as client:
         results = await asyncio.gather(*(get_data_len(client, url) for url in urls))
-    for text in results:
-        print(text)
+    for n in results:
+        print(n)
 
 
 asyncio.run(main())

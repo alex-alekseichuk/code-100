@@ -1,0 +1,7 @@
+#!/usr/bin/env -S expect -f
+
+source [file join [file dirname [info script]] .. common common.exp]
+
+expect_strict "Enter string: " "waiting for prompt"
+send_clean "abc\r"
+expect_strict "a\r\nb\r\nc" "waiting for result"

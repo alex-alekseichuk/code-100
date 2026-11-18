@@ -18,6 +18,11 @@ gcc 00-hello-world.c
 ./test.exp ./a.out
 ```
 
+node.js:
+```bash
+./test.exp ./01-enter-number.js
+```
+
 Python:
 ```bash
 ./test.exp ./01-enter-number.py
@@ -26,6 +31,11 @@ Python:
 Go:
 ```bash
 ./test.exp go run 01-enter-number.py
+```
+
+C#.NET:
+```bash
+dotnet run 00-hello-world.cs
 ```
 
 Rust (via cargo):
@@ -37,3 +47,4 @@ Rust (via rust-script w/o common dependencies):
 ```bash
 ./test.exp rust-script 00-hello-world.rs
 ```
+
