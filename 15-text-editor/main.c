@@ -1,28 +1,26 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <signal.h>
-#include <string.h>
+#include <unistd.h>
+
 #include "buffer/buffer.h"
 #include "view.h"
 #include "controller.h"
 
-static Buffer *buffer = NULL;
-static View *view = NULL;
-
-void exit_app() {
-    if (buffer != NULL)
-        buffer_close(buffer);
-    if (view != NULL)
-        exit(view_close(view));
-    else
-        exit(EXIT_SUCCESS);
-}
-
 void sigint_handler(int signum) {
-    exit_app();
+    (void)signum;
+    ctrl_stop();
 }
 
 int main(int argc, char *argv[]) {
+    Buffer *buffer = NULL;
+    View *view = NULL;
+
+    if (!isatty(STDIN_FILENO)) {
+        fprintf(stderr, "Editor requires an interactive terminal\n");
+        return 1;
+    }
+
     signal(SIGINT, sigint_handler);
     signal(SIGTERM, sigint_handler);
     signal(SIGQUIT, sigint_handler);
@@ -46,11 +44,22 @@ int main(int argc, char *argv[]) {
     }
 
     view = make_view();
+    if (view == NULL) {
+        fprintf(stderr, "Can't allocate memory for the view\n");
+        return EXIT_FAILURE;
+    }
     view_init(view);
     view_buffer(view, buffer);
 
-    int result = ctrl_run(view, buffer);
+    ctrl_run(view, buffer);
 
-    exit_app();
-    return result;
+    buffer_close(buffer);
+    free(buffer);
+    buffer = NULL;
+
+    view_close(view);
+    free(view);
+    view = NULL;
+
+    return EXIT_SUCCESS;
 }
