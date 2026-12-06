@@ -13,7 +13,7 @@
 #include "string.h"
 
 /**
- *
+ * Get input from stdin and parse it into the commands to run.
  * @param cmd output the parsed command
  * @return 0 for exit the shell, 1 for correct command to run
  */
@@ -61,10 +61,40 @@ int input_command(Command *cmd) {
 int main(void) {
     int status = EXIT_SUCCESS;
 
+    if (!isatty(STDIN_FILENO)) {
+        // Non-interactive shell
+        return 0;
+    }
+
+    // Wait until this shell is in the foreground
+    while (tcgetpgrp(STDIN_FILENO) != getpgrp()) {
+        kill(-getpgrp(), SIGTTIN);
+    }
+
+    // Become leader of our own process group
+    pid_t pid = getpid();
+
+    if (setpgid(pid, pid) == -1) {
+        perror("setpgid");
+        exit(EXIT_FAILURE);
+    }
+
+    // Take control of terminal
+    if (tcsetpgrp(STDIN_FILENO, getpgrp()) == -1) {
+        perror("tcsetpgrp");
+        exit(EXIT_FAILURE);
+    }
+
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
+    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTTIN, SIG_IGN);
+    signal(SIGTTOU, SIG_IGN);
+
     Command cmd;
     command_init(&cmd);
 
-    pid_t pids[MAX_CHILD_NUM];
+    // pid_t pids[MAX_CHILD_NUM];
     int pids_n = 0;
 
     while (1) {
@@ -86,6 +116,8 @@ int main(void) {
         int ifd = 1;
         pids_n = 0;
 
+        pid_t pgid = 0;
+
         for (int i = 0; i < cmd.n; ++i) {
             ifd = 1 - ifd;
             if (cmd.n > 0 && i < cmd.n - 1) {
@@ -106,6 +138,15 @@ int main(void) {
             }
 
             if (child_pid == 0) {
+                if (pgid == 0)
+                    pgid = getpid();
+                setpgid(0, pgid);
+
+                // Restore default signal handling
+                signal(SIGINT, SIG_DFL);
+                signal(SIGQUIT, SIG_DFL);
+                signal(SIGTSTP, SIG_DFL);
+
                 if (cmd.n > 0 && i < cmd.n - 1) {
                     close(fds[ifd][0]);
                     dup2(fds[ifd][1], STDOUT_FILENO);
@@ -120,7 +161,12 @@ int main(void) {
                 exit(EXIT_FAILURE);
             }
 
-            pids[pids_n++] = child_pid;
+            if (pgid == 0)
+                pgid = child_pid;
+            setpgid(child_pid, pgid);
+
+            // pids[pids_n++] = child_pid;
+            pids_n++;
         }
 
         if (pids_n >= 2) {
@@ -132,9 +178,13 @@ int main(void) {
             close(fds[1][1]);
         }
 
+        tcsetpgrp(STDIN_FILENO, pgid);
+
         for (int i = 0; i < pids_n; ++i) {
-            waitpid(pids[i], NULL, 0);
+            waitpid(-pgid, NULL, WUNTRACED);
         }
+
+        tcsetpgrp(STDIN_FILENO, getpgrp());
     }
 
     command_free(&cmd);
