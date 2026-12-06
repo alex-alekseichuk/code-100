@@ -15,6 +15,7 @@ typedef enum token_type {
     TOKEN_EQ, // =
     TOKEN_TO, // >
     TOKEN_FROM, // <
+    TOKEN_FINISH,
 } token_type;
 
 /**

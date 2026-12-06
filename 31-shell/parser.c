@@ -1,9 +1,9 @@
-#include "lexer.h"
-#include "parser.h"
-
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "lexer.h"
+#include "parser.h"
 
 #define LAST_PROC_ADDR(cmd) (&(cmd->procs[cmd->n-1]))
 
@@ -102,7 +102,7 @@ int is_var_name(const char *str) {
 }
 
 int handle_token(void *context, token_type type, const char *str, size_t len) {
-    // printf("%d: %s [%d]\n", type, str, len);
+    // printf("%d: %s [%ld]\n", type, str, len);
     Parser *parser = context;
     Command *cmd = parser->cmd;
     (void)len;
@@ -123,6 +123,8 @@ int handle_token(void *context, token_type type, const char *str, size_t len) {
                         }
                     }
                     break;
+                case TOKEN_FINISH:
+                    break;
                 default:
                     return 0;
             }
@@ -136,6 +138,14 @@ int handle_token(void *context, token_type type, const char *str, size_t len) {
                     break;
                 case TOKEN_EQ:
                     parser->mode = EQ;
+                    break;
+                case TOKEN_PIPE:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
+                    parser->mode = NO_PROC;
+                    break;
+                case TOKEN_FINISH:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
+                    parser->mode = ARGS;
                     break;
                 default:
                     return 0;
@@ -177,6 +187,8 @@ int handle_token(void *context, token_type type, const char *str, size_t len) {
                 case TOKEN_PIPE:
                     parser->mode = NO_PROC;
                     break;
+                case TOKEN_FINISH:
+                    break;
                 default:
                     return 0;
             }
@@ -195,8 +207,6 @@ int parser_parse(const char *line, Command *cmd) {
     if (parse_result.code != PARSE_OK) {
         return 0;
     }
-
-
 
     return 1;
 }

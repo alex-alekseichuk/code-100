@@ -216,5 +216,8 @@ parse_result_t lexer_parse(const char *line, lexer_callback callback, void *cont
             return (parse_result_t){.code=PARSE_OPEN_DOUBLE_QUOTE, .index=(size_t)(start_quote - line)};
     }
 
+    if (!callback(context, TOKEN_FINISH, NULL, 0))
+        return (parse_result_t){.code=PARSE_PARSER_ERROR, .index=0};
+
     return (parse_result_t){.code=PARSE_OK, .index=0};
 }

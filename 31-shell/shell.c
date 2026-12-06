@@ -56,11 +56,16 @@ int input_command(Command *cmd) {
     }
 }
 
+#define MAX_CHILD_NUM 255
+
 int main(void) {
     int status = EXIT_SUCCESS;
 
     Command cmd;
     command_init(&cmd);
+
+    pid_t pids[MAX_CHILD_NUM];
+    int pids_n = 0;
 
     while (1) {
         int result = input_command(&cmd);
@@ -72,18 +77,64 @@ int main(void) {
         //     break;
         // }
 
-        pid_t child_pid = fork();
-        if (child_pid < 0) {
-            status = EXIT_FAILURE;
-            break;
+        if (cmd.n > MAX_CHILD_NUM) {
+            printf("Too many children processes.\n");
+            continue;
         }
 
-        if (child_pid == 0) {
-            execvp(cmd.procs[0].argv[0], cmd.procs[0].argv);
-            exit(EXIT_FAILURE);
+        int fds[2][2];
+        int ifd = 1;
+        pids_n = 0;
+
+        for (int i = 0; i < cmd.n; ++i) {
+            ifd = 1 - ifd;
+            if (cmd.n > 0 && i < cmd.n - 1) {
+                if (i >= 2) {
+                    close(fds[ifd][0]);
+                    close(fds[ifd][1]);
+                }
+                if (pipe(fds[ifd]) == -1) {
+                    perror("Can't pipe.");
+                    break;
+                }
+            }
+
+            pid_t child_pid = fork();
+            if (child_pid < 0) {
+                status = EXIT_FAILURE;
+                break;
+            }
+
+            if (child_pid == 0) {
+                if (cmd.n > 0 && i < cmd.n - 1) {
+                    close(fds[ifd][0]);
+                    dup2(fds[ifd][1], STDOUT_FILENO);
+                    close(fds[ifd][1]);
+                }
+                if (cmd.n > 0 && i > 0) {
+                    close(fds[1-ifd][1]);
+                    dup2(fds[1-ifd][0], STDIN_FILENO);
+                    close(fds[1-ifd][0]);
+                }
+                execvp(cmd.procs[i].argv[0], cmd.procs[i].argv);
+                exit(EXIT_FAILURE);
+            }
+
+            pids[pids_n++] = child_pid;
         }
 
-        wait(NULL);
+        if (pids_n >= 2) {
+            close(fds[0][0]);
+            close(fds[0][1]);
+        }
+        if (pids_n >= 3) {
+            close(fds[1][0]);
+            close(fds[1][1]);
+        }
+
+        for (int i = 0; i < pids_n; ++i) {
+            waitpid(pids[i], NULL, 0);
+        }
     }
 
     command_free(&cmd);
