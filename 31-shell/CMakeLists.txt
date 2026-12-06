@@ -3,10 +3,23 @@ project(shell C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+add_compile_options(
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wshadow
+        -Wformat=2
+        -Werror
+)
 
 file(GLOB SRC
         shell.c
         string.c
+        lexer.c
+        parser.c
 )
 
 add_executable(${PROJECT_NAME} ${SRC})

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-int str_split(const char *str, char *tokens[], int size) {
+int str_split(char *str, char *tokens[], int size) {
     int count = 0;
     char *token = strtok(str, " \n");
     while (token != NULL && count < size) {
@@ -17,7 +17,7 @@ int str_split(const char *str, char *tokens[], int size) {
 char **malloc_split(const char *str, int *out_count) {
     int capacity = 10;
     int count = 0;
-    char **result = malloc(capacity * sizeof(char*));
+    char **result = malloc((size_t)capacity * sizeof(char*));
 
     const char *start = str;
 
@@ -32,7 +32,7 @@ char **malloc_split(const char *str, int *out_count) {
         // find word end
         while (*str && *str != ' ') str++;
 
-        int len = str - start;
+        size_t len = (size_t)(str - start);
 
         char *word = malloc(len + 1);
         memcpy(word, start, len);
@@ -40,7 +40,7 @@ char **malloc_split(const char *str, int *out_count) {
 
         if (count >= capacity) {
             capacity *= 2;
-            result = realloc(result, capacity * sizeof(char*));
+            result = realloc(result, (size_t)capacity * sizeof(char*));
         }
 
         result[count++] = word;
@@ -99,7 +99,7 @@ char *str_trim_malloc(const char *str) {
         end--;
     }
 
-    size_t n = end - start + 1;
+    size_t n = (size_t)(end - start) + 1;
 
     char *s = malloc(n + 1);
     if (s == NULL) {

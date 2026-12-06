@@ -1,6 +1,6 @@
 #pragma once
 
-extern int str_split(const char *str, char *tokens[], int size);
+extern int str_split(char *str, char *tokens[], int size);
 
 extern char **malloc_split(const char *str, int *out_count);
 

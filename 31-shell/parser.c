@@ -1,0 +1,202 @@
+#include "lexer.h"
+#include "parser.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LAST_PROC_ADDR(cmd) (&(cmd->procs[cmd->n-1]))
+
+int process_init(Process *proc) {
+    proc->argc = 0;
+    proc->argv = calloc(1, sizeof(char *));
+    if (proc->argv == NULL) return 0;
+    proc->argv[0] = NULL;
+    return 1;
+}
+
+int process_add_arg(Process *proc, const char *arg) {
+    char **new_argv = realloc(proc->argv, (size_t)(proc->argc + 2) * sizeof(char *));
+    if (new_argv == NULL) {
+        return 0;
+    }
+    proc->argv = new_argv;
+    proc->argv[proc->argc] = malloc(strlen(arg) + 1);
+    strcpy(proc->argv[proc->argc], arg);
+    proc->argc++;
+    proc->argv[proc->argc] = NULL;
+    return 1;
+}
+
+int process_add_var(Process *proc, const char *var_name, const char *var_value) {
+    // TODO
+    (void)proc;
+    (void)var_name;
+    (void)var_value;
+    return 1;
+}
+
+void process_free(Process *proc) {
+    if (proc->argv == NULL) return;
+    for (int i = 0; i < proc->argc; i++) {
+        free(proc->argv[i]);
+    }
+    free(proc->argv);
+    proc->argv = NULL;
+    proc->argc = 0;
+}
+
+void command_init(Command *cmd) {
+    cmd->n = 0;
+    cmd->procs = NULL;
+}
+
+int command_add_proc(Command *cmd) {
+    if (cmd->n == 0) {
+        cmd->procs = calloc(1, sizeof(Process));
+        if (cmd->procs == NULL) return 0;
+    } else {
+        Process *new_procs = realloc(cmd->procs, (size_t)(cmd->n + 1) * sizeof(Process));
+        if (new_procs == NULL) return 0;
+        cmd->procs = new_procs;
+    }
+    cmd->n++;
+    if (!process_init(LAST_PROC_ADDR(cmd))) return 0;
+    return 1;
+}
+
+void command_free(Command *cmd) {
+    if (cmd->procs == NULL) return;
+    for (int i = 0; i < cmd->n; i++) {
+        process_free(&(cmd->procs[i]));
+    }
+    free(cmd->procs);
+    cmd->n = 0;
+    cmd->procs = NULL;
+}
+
+typedef enum parser_mode_e {
+    NO_PROC,
+    VAR_NAME,
+    EQ,
+    VARS,
+    ARGS,
+} parser_mode_t;
+
+#define MAX_VAR_NAME 256
+
+typedef struct Parser_s {
+    Command *cmd;
+    parser_mode_t mode;
+    char var_name[MAX_VAR_NAME+1];
+} Parser;
+
+int is_var_name(const char *str) {
+    if (str == NULL || strlen(str) == 0) return 0;
+    char *s;
+    if (!isalpha(str[0]) && str[0] != '_' ) return 0;
+    for (s = (char *)str + 1; *s != '\0'; s++) {
+        if (!isalnum(*s) && *s != '_' ) return 0;
+    }
+    return 1;
+}
+
+int handle_token(void *context, token_type type, const char *str, size_t len) {
+    // printf("%d: %s [%d]\n", type, str, len);
+    Parser *parser = context;
+    Command *cmd = parser->cmd;
+    (void)len;
+
+    switch (parser->mode) {
+        case NO_PROC:
+            switch (type) {
+                case TOKEN_STR:
+                    if (strlen(str) > 0) {
+                        if (!command_add_proc(cmd)) return 0;
+                        if (is_var_name(str)) {
+                            parser->mode = VAR_NAME;
+                            strncpy(parser->var_name, str, MAX_VAR_NAME);
+                            parser->var_name[MAX_VAR_NAME] = '\0';
+                        } else {
+                            parser->mode = ARGS;
+                            if (!process_add_arg(LAST_PROC_ADDR(cmd), str)) return 0;
+                        }
+                    }
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case VAR_NAME:
+            switch (type) {
+                case TOKEN_STR:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), str)) return 0;
+                    parser->mode = ARGS;
+                    break;
+                case TOKEN_EQ:
+                    parser->mode = EQ;
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case EQ:
+            switch (type) {
+                case TOKEN_STR:
+                    if (!process_add_var(LAST_PROC_ADDR(cmd), parser->var_name, str)) return 0;
+                    parser->mode = VARS;
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case VARS:
+            switch (type) {
+                case TOKEN_STR:
+                    if (strlen(str) > 0) {
+                        if (is_var_name(str)) {
+                            parser->mode = VAR_NAME;
+                            strncpy(parser->var_name, str, MAX_VAR_NAME);
+                            parser->var_name[MAX_VAR_NAME] = '\0';
+                        } else {
+                            parser->mode = ARGS;
+                            if (!process_add_arg(LAST_PROC_ADDR(cmd), str)) return 0;
+                        }
+                    }
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case ARGS:
+            switch (type) {
+                case TOKEN_STR:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), str)) return 0;
+                    break;
+                case TOKEN_PIPE:
+                    parser->mode = NO_PROC;
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+    }
+
+    return 1;
+}
+
+int parser_parse(const char *line, Command *cmd) {
+    command_free(cmd);
+    Parser parser = {.cmd = cmd, .mode = NO_PROC};
+
+    const parse_result_t parse_result = lexer_parse(line, handle_token, &parser);
+
+    if (parse_result.code != PARSE_OK) {
+        return 0;
+    }
+
+
+
+    return 1;
+}
