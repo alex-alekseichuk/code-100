@@ -1,5 +1,5 @@
-# Build:  docker build -t checkstock-api .
-# Run:    docker run -p 8000:8000 checkstock-api
+# Build:  docker build -t http-ping-python-fastapi .
+# Run:    docker run -p 8000:8000 http-ping-python-fastapi
 FROM python:3.12-slim
 
 WORKDIR /app
