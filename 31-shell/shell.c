@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,8 @@ int input_command(Command *cmd) {
 
     while (1) {
         printf("> ");
+        fflush(stdout);
+
         ssize_t result = getline(&line, &len, stdin);
         if (result == -1) {
             if (errno == EINTR) { // ^C
@@ -62,9 +65,15 @@ int main(void) {
     int status = EXIT_SUCCESS;
 
     if (!isatty(STDIN_FILENO)) {
-        // Non-interactive shell
-        return 0;
+        printf("Non-interactive shell usage.\n");
+        exit(EXIT_FAILURE);
     }
+
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
+    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTTIN, SIG_IGN);
+    signal(SIGTTOU, SIG_IGN);
 
     // Wait until this shell is in the foreground
     while (tcgetpgrp(STDIN_FILENO) != getpgrp()) {
@@ -74,9 +83,11 @@ int main(void) {
     // Become leader of our own process group
     pid_t pid = getpid();
 
-    if (setpgid(pid, pid) == -1) {
-        perror("setpgid");
-        exit(EXIT_FAILURE);
+    if (getpgrp() != pid) {
+        if (setpgid(pid, pid) == -1) {
+            perror("setpgid");
+            exit(EXIT_FAILURE);
+        }
     }
 
     // Take control of terminal
@@ -84,12 +95,6 @@ int main(void) {
         perror("tcsetpgrp");
         exit(EXIT_FAILURE);
     }
-
-    signal(SIGINT, SIG_IGN);
-    signal(SIGQUIT, SIG_IGN);
-    signal(SIGTSTP, SIG_IGN);
-    signal(SIGTTIN, SIG_IGN);
-    signal(SIGTTOU, SIG_IGN);
 
     Command cmd;
     command_init(&cmd);
@@ -112,11 +117,15 @@ int main(void) {
             continue;
         }
 
-        int fds[2][2];
+        int fds[2][2] = {
+            {-1, -1},
+            {-1, -1},
+        };
         int ifd = 1;
         pids_n = 0;
 
         pid_t pgid = 0;
+        pid_t last_child = 0;
 
         for (int i = 0; i < cmd.n; ++i) {
             ifd = 1 - ifd;
@@ -124,9 +133,12 @@ int main(void) {
                 if (i >= 2) {
                     close(fds[ifd][0]);
                     close(fds[ifd][1]);
+                    fds[ifd][0] = -1;
+                    fds[ifd][1] = -1;
                 }
                 if (pipe(fds[ifd]) == -1) {
                     perror("Can't pipe.");
+                    status = EXIT_FAILURE;
                     break;
                 }
             }
@@ -148,14 +160,22 @@ int main(void) {
                 signal(SIGTSTP, SIG_DFL);
 
                 if (cmd.n > 0 && i < cmd.n - 1) {
-                    close(fds[ifd][0]);
                     dup2(fds[ifd][1], STDOUT_FILENO);
-                    close(fds[ifd][1]);
                 }
                 if (cmd.n > 0 && i > 0) {
-                    close(fds[1-ifd][1]);
                     dup2(fds[1-ifd][0], STDIN_FILENO);
-                    close(fds[1-ifd][0]);
+                }
+                // Close every pipe fd inherited from the parent, including
+                // the original ends of the pipes just dup2'd into 0/1.
+                // Otherwise this child keeps a write end of an upstream
+                // pipe open and that pipe never reaches EOF.
+                for (int j = 0; j < 2; ++j) {
+                    for (int k = 0; k < 2; ++k) {
+                        if (fds[j][k] != -1) {
+                            close(fds[j][k]);
+                            fds[j][k] = -1;
+                        }
+                    }
                 }
                 execvp(cmd.procs[i].argv[0], cmd.procs[i].argv);
                 exit(EXIT_FAILURE);
@@ -165,23 +185,47 @@ int main(void) {
                 pgid = child_pid;
             setpgid(child_pid, pgid);
 
+            last_child = child_pid;
+
             // pids[pids_n++] = child_pid;
             pids_n++;
         }
 
-        if (pids_n >= 2) {
-            close(fds[0][0]);
-            close(fds[0][1]);
-        }
-        if (pids_n >= 3) {
-            close(fds[1][0]);
-            close(fds[1][1]);
+        // Close any pipe fds still open in the shell. Covers both the
+        // success path and the mid-loop failure paths (pipe/fork error);
+        // fds are tracked as -1 once closed.
+        for (int i = 0; i < 2; ++i) {
+            for (int j = 0; j < 2; ++j) {
+                if (fds[i][j] != -1) {
+                    close(fds[i][j]);
+                    fds[i][j] = -1;
+                }
+            }
         }
 
         tcsetpgrp(STDIN_FILENO, pgid);
 
-        for (int i = 0; i < pids_n; ++i) {
-            waitpid(-pgid, NULL, WUNTRACED);
+        if (pids_n > 0) {
+            int wstatus = 0;
+            // Reap the last child first so its exit status is available.
+            while (waitpid(last_child, &wstatus, 0) == -1 && errno == EINTR) {
+                // interrupted; retry
+            }
+            // Reap the remaining children in the group.
+            for (;;) {
+                pid_t wpid = waitpid(-pgid, NULL, 0);
+                if (wpid == 0 || (wpid == -1 && errno != EINTR))
+                    break;
+            }
+            // Propagate the last command's exit status (128 + signal if it
+            // was killed). Only a fully spawned pipeline reports its
+            // status; a spawn failure already set EXIT_FAILURE.
+            if (pids_n == cmd.n) {
+                if (WIFEXITED(wstatus))
+                    status = WEXITSTATUS(wstatus);
+                else if (WIFSIGNALED(wstatus))
+                    status = 128 + WTERMSIG(wstatus);
+            }
         }
 
         tcsetpgrp(STDIN_FILENO, getpgrp());

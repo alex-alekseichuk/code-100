@@ -5,9 +5,9 @@ It's minimalistic shell application.
 ## Features
 
 - pipe `cmd1 | cmd2`
-- `'single quotas'`
-- `"double quotas"`
-- `exit` or `^D` for quiting the shell
+- `'single quotes'`
+- `"double quotes"`
+- `exit` or `^D` for quitting the shell
 - `^C` to SIGINT running processes
 
 ## TODO
