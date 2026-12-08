@@ -14,3 +14,5 @@ It's minimalistic shell application.
 - stdout to a file `cmd > /some/file`
 - stdin from a file `cmd < /some/file`
 - set ENV variables: `var1=value1 var2=value2 cmd`
+- character escaping: `\"`, `\'`
+
