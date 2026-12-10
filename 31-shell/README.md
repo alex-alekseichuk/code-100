@@ -1,6 +1,6 @@
 # shell
 
-It's minimalistic shell application.
+The command-line interpreter (shell) used on Linux and Unix-like operating systems.
 
 ## Features
 

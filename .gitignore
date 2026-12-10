@@ -8,3 +8,5 @@ target
 .continue
 .vscode
 Folder.DotSettings.user
+node_modules
+
