@@ -10,7 +10,6 @@
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
-    "level": "^10.0.0",
     "ws": "^8.23.2"
   },
   "allowScripts": {
