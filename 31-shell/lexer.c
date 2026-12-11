@@ -12,6 +12,33 @@ typedef enum mode_type {
     EQ,
 } mode_type;
 
+static char escape(char **cur) {
+    char result = **cur;
+    if (**cur == '\\') {
+        switch (*(*cur+1)) {
+            case '\0':
+                return result;
+            case '\'':
+            case '\"':
+                result = *(*cur + 1);
+                break;
+            case 't':
+                result = '\t';
+                break;
+            case 'n':
+                result = '\n';
+                break;
+            case 'r':
+                result = '\r';
+                break;
+            default:
+                return result;
+        }
+        ++(*cur);
+    }
+    return result;
+}
+
 /**
  * Parse the shell input line.
  * @param line input string of commands delimited by pipes
@@ -22,6 +49,8 @@ parse_result_t lexer_parse(const char *line, lexer_callback callback, void *cont
     size_t token_len = 0;
     mode_type mode = WHITESPACE;
     char *start_quote = (char *)line;
+    char ch;
+
     for (char *cur = (char *)line; *cur; ++cur) {
         switch (mode) {
             case WHITESPACE:
@@ -176,20 +205,22 @@ parse_result_t lexer_parse(const char *line, lexer_callback callback, void *cont
                     mode = STR;
                     continue;
                 }
+                ch = escape(&cur);
                 if (token_len >= MAX_TOKEN_LEN) {
                     return (parse_result_t){.code=PARSE_TOO_LONG_TOKEN, .index=(size_t)(cur - line) - token_len};
                 }
-                token[token_len++] = *cur;
+                token[token_len++] = ch;
                 continue;
             case DOUBLE_QUOTE:
                 if (*cur == '"') {
                     mode = STR;
                     continue;
                 }
+                ch = escape(&cur);
                 if (token_len >= MAX_TOKEN_LEN) {
                     return (parse_result_t){.code=PARSE_TOO_LONG_TOKEN, .index=(size_t)(cur - line) - token_len};
                 }
-                token[token_len++] = *cur;
+                token[token_len++] = ch;
                 continue;
         }
 
