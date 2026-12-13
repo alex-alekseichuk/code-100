@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include <ctype.h>
@@ -49,7 +50,7 @@ int input_command(Command *cmd) {
             return 0;
         }
 
-        if (!parser_parse(line, cmd)) {
+        if (!parse_line(line, cmd)) {
             printf("Incorrect command\n");
             continue;
         }
@@ -167,7 +168,7 @@ int main(void) {
                 }
                 // Close every pipe fd inherited from the parent, including
                 // the original ends of the pipes just dup2'd into 0/1.
-                // Otherwise this child keeps a write end of an upstream
+                // Otherwise, this child keeps a write end of an upstream
                 // pipe open and that pipe never reaches EOF.
                 for (int j = 0; j < 2; ++j) {
                     for (int k = 0; k < 2; ++k) {
@@ -177,7 +178,7 @@ int main(void) {
                         }
                     }
                 }
-                execvp(cmd.procs[i].argv[0], cmd.procs[i].argv);
+                execvpe(cmd.procs[i].argv[0], cmd.procs[i].argv, cmd.procs[i].envp);
                 exit(EXIT_FAILURE);
             }
 
