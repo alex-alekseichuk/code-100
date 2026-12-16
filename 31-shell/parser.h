@@ -5,6 +5,8 @@ typedef struct Process {
     char **argv;
     int envc;
     char **envp;
+    char *stdin_filename;
+    char *stdout_filename;
 } Process;
 
 typedef struct Command {

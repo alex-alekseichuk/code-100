@@ -20,6 +20,27 @@ int process_init(Process *proc) {
     if (proc->envp == NULL) return 0;
     proc->envp[0] = NULL;
 
+    proc->stdin_filename = NULL;
+    proc->stdout_filename = NULL;
+
+    return 1;
+}
+
+int process_stdin(Process *proc, const char *arg) {
+    proc->stdin_filename = malloc(strlen(arg) + 1);
+    if (proc->stdin_filename == NULL) {
+        return 0;
+    }
+    strcpy(proc->stdin_filename, arg);
+    return 1;
+}
+
+int process_stdout(Process *proc, const char *arg) {
+    proc->stdout_filename = malloc(strlen(arg) + 1);
+    if (proc->stdout_filename == NULL) {
+        return 0;
+    }
+    strcpy(proc->stdout_filename, arg);
     return 1;
 }
 
@@ -109,6 +130,9 @@ typedef enum parser_mode_e {
     EQ,
     VARS,
     ARGS,
+    STDIN_FILENAME,
+    STDOUT_FILENAME,
+    STD_IN_OUT,
 } parser_mode_t;
 
 #define MAX_VAR_NAME 256
@@ -171,6 +195,14 @@ int handle_token(void *context, token_type type, const char *str, size_t len) {
                     if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
                     parser->mode = NO_PROC;
                     break;
+                case TOKEN_FROM:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
+                    parser->mode = STDIN_FILENAME;
+                    break;
+                case TOKEN_TO:
+                    if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
+                    parser->mode = STDOUT_FILENAME;
+                    break;
                 case TOKEN_FINISH:
                     if (!process_add_arg(LAST_PROC_ADDR(cmd), parser->var_name)) return 0;
                     parser->mode = ARGS;
@@ -214,6 +246,49 @@ int handle_token(void *context, token_type type, const char *str, size_t len) {
                     break;
                 case TOKEN_PIPE:
                     parser->mode = NO_PROC;
+                    break;
+                case TOKEN_FROM:
+                    parser->mode = STDIN_FILENAME;
+                    break;
+                case TOKEN_TO:
+                    parser->mode = STDOUT_FILENAME;
+                    break;
+                case TOKEN_FINISH:
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case STDIN_FILENAME:
+            switch (type) {
+                case TOKEN_STR:
+                    parser->mode = STD_IN_OUT;
+                    if (!process_stdin(LAST_PROC_ADDR(cmd), str)) return 0;
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case STDOUT_FILENAME:
+            switch (type) {
+                case TOKEN_STR:
+                    parser->mode = STD_IN_OUT;
+                    if (!process_stdout(LAST_PROC_ADDR(cmd), str)) return 0;
+                    break;
+                default:
+                    return 0;
+            }
+            break;
+        case STD_IN_OUT:
+            switch (type) {
+                case TOKEN_PIPE:
+                    parser->mode = NO_PROC;
+                    break;
+                case TOKEN_FROM:
+                    parser->mode = STDIN_FILENAME;
+                    break;
+                case TOKEN_TO:
+                    parser->mode = STDOUT_FILENAME;
                     break;
                 case TOKEN_FINISH:
                     break;
